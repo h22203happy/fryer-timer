@@ -409,7 +409,7 @@
     { id: 15, category: 'cat1', name: '日式雞腿', seconds: 840 },
     { id: 16, category: 'cat1', name: '日式雞塊', seconds: 840 },
 
-    // 2. 小物類（含洋蔥圈、雞皮 5 分鐘）
+    // 2. 小物類（中間層：含黃金地瓜、洋蔥圈、雞皮 5 分鐘）
     { id: 3, category: 'cat2', name: '日式雞翅', seconds: 360 },
     { id: 4, category: 'cat2', name: '無骨鹽酥雞', seconds: 180 },
     { id: 5, category: 'cat2', name: '小雞塊', seconds: 240 },
@@ -436,7 +436,7 @@
     { id: 24, category: 'cat3', name: '四季豆', seconds: 60 }
   ];
 
-  const STORAGE_KEY = 'friedSoulZhunanMenuItems_v3';
+  const STORAGE_KEY = 'friedSoulZhunanMenuItems_v4';
   let menuItems = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultItems;
   let activeTimers = [];
   let isEditMode = false;
@@ -467,15 +467,13 @@
     return Math.round(a + (b - a) * t);
   }
 
-  // 依剩餘比例由深灰/綠意逐漸轉為深紅，最後10秒偏橘紅
   function getTimerHeatStyle(timer) {
     if (timer.done) return '';
     const total = Math.max(timer.total, 1);
-    const progress = Math.min(1, Math.max(0, 1 - timer.remaining / total)); // 0 -> 1
+    const progress = Math.min(1, Math.max(0, 1 - timer.remaining / total));
 
     let bgR, bgG, bgB, barR, barG, barB;
     if (timer.remaining <= 10) {
-      // 最後10秒加強紅橘警示
       const t = (10 - timer.remaining) / 10;
       bgR = lerp(76, 128, t);
       bgG = lerp(34, 20, t);
@@ -484,11 +482,9 @@
       barG = lerp(120, 45, t);
       barB = lerp(30, 58, t);
     } else {
-      // 正常倒數：#252528 -> #691b1b
       bgR = lerp(37, 105, progress);
       bgG = lerp(37, 27, progress);
       bgB = lerp(40, 27, progress);
-      // 左邊框：#30d158 -> #ff9f0a -> #ff3b30
       if (progress < 0.5) {
         const t = progress / 0.5;
         barR = lerp(48, 255, t);
@@ -665,5 +661,3 @@
 </script>
 </body>
 </html>
-
-
