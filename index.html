@@ -388,7 +388,8 @@
       <span class="temp-badge">油溫 165°C ~ 175°C (勿超180°C)</span>
     </div>
     <div>
-      <button class="btn-header" id="editBtn" onclick="toggleEditMode()">編輯/刪除</button>
+      <button class="btn-header" onclick="testSound()">🔊 測試音效</button>
+      <button class="btn-header" id="editBtn" style="margin-left: 6px;" onclick="toggleEditMode()">編輯/刪除</button>
       <button class="btn-header" style="background: var(--accent); color: #000; margin-left: 6px;" onclick="openModal()">+ 新增品項</button>
     </div>
   </header>
@@ -441,9 +442,8 @@
     { id: 15, category: 'cat1', name: '日式雞腿', seconds: 840 },
     { id: 16, category: 'cat1', name: '日式雞塊', seconds: 840 },
 
-    // 2. 小物類（中間層：含黃金地瓜、洋蔥圈、雞皮 5 分鐘）
+    // 2. 小物類（已移除無骨鹽酥雞；含黃金地瓜、洋蔥圈、雞皮 5 分鐘）
     { id: 3, category: 'cat2', name: '日式雞翅', seconds: 360 },
-    { id: 4, category: 'cat2', name: '無骨鹽酥雞', seconds: 180 },
     { id: 5, category: 'cat2', name: '小雞塊', seconds: 240 },
     { id: 6, category: 'cat2', name: '脆薯', seconds: 180 },
     { id: 7, category: 'cat2', name: '檸檬雞柳', seconds: 240 },
@@ -468,7 +468,7 @@
     { id: 24, category: 'cat3', name: '四季豆', seconds: 60 }
   ];
 
-  const STORAGE_KEY = 'friedSoulZhunanMenuItems_v4';
+  const STORAGE_KEY = 'friedSoulZhunanMenuItems_v5';
   const TIMERS_KEY = 'friedSoulZhunanActiveTimers_v1';
 
   let menuItems = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultItems;
@@ -477,6 +477,43 @@
   let timerSeq = activeTimers.reduce((m, t) => Math.max(m, t.uid || 0), 0) + 1;
   let lastAlarmAt = 0;
   let tickHandle = null;
+
+  // 產生短促高音 WAV Data URI 作為 iPadOS Web Audio 備援
+  function makeBeepWavDataUri(freq = 1568, durationMs = 110) {
+    const sampleRate = 8000;
+    const numSamples = Math.floor((sampleRate * durationMs) / 1000);
+    const buffer = new ArrayBuffer(44 + numSamples * 2);
+    const view = new DataView(buffer);
+    const writeStr = (off, s) => { for (let i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+    writeStr(0, 'RIFF');
+    view.setUint32(4, 36 + numSamples * 2, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * 2, true);
+    view.setUint16(32, 2, true);
+    view.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    view.setUint32(40, numSamples * 2, true);
+    for (let i = 0; i < numSamples; i++) {
+      const env = Math.min(1, i / 40) * Math.min(1, (numSamples - i) / 40);
+      const val = Math.sin((2 * Math.PI * freq * i) / sampleRate) * 0.7 * env;
+      view.setInt16(44 + i * 2, val * 32767, true);
+    }
+    let bin = '';
+    const bytes = new Uint8Array(buffer);
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return 'data:audio/wav;base64,' + btoa(bin);
+  }
+
+  const beepAudios = [1320, 1568, 1760].map(f => {
+    const a = new Audio(makeBeepWavDataUri(f, 110));
+    a.preload = 'auto';
+    return a;
+  });
 
   let audioCtx = null;
   function ensureAudioCtx() {
@@ -496,28 +533,46 @@
     if (nowMs - lastAlarmAt < 900) return;
     lastAlarmAt = nowMs;
 
+    let playedWebAudio = false;
     try {
       const ctx = ensureAudioCtx();
-      if (!ctx || ctx.state !== 'running') return;
-      const now = ctx.currentTime;
-      const freqs = [1320, 1568, 1760];
-      freqs.forEach((freq, idx) => {
-        const start = now + idx * 0.13;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(freq, start);
-        gain.gain.setValueAtTime(0.001, start);
-        gain.gain.exponentialRampToValueAtTime(0.22, start + 0.015);
-        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.1);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(start);
-        osc.stop(start + 0.11);
-      });
-    } catch (_) {
-      // 忽略背景音訊權限例外，避免當機
-    }
+      if (ctx && ctx.state === 'running') {
+        const now = ctx.currentTime;
+        const freqs = [1320, 1568, 1760];
+        freqs.forEach((freq, idx) => {
+          const start = now + idx * 0.13;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(freq, start);
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.exponentialRampToValueAtTime(0.28, start + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.1);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.11);
+        });
+        playedWebAudio = true;
+      }
+    } catch (_) {}
+
+    // 同步/備援播放 WAV 三連嗶（iPadOS 較容易放行）
+    beepAudios.forEach((aud, idx) => {
+      setTimeout(() => {
+        try {
+          aud.currentTime = 0;
+          aud.play().catch(() => {});
+        } catch (_) {}
+      }, idx * 135);
+    });
+    if (!playedWebAudio) ensureAudioCtx();
+  }
+
+  function testSound() {
+    lastAlarmAt = 0;
+    beepAudios.forEach(a => { a.load(); });
+    playAlarmBeepTriple();
   }
 
   function saveTimers() {
