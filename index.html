@@ -229,6 +229,8 @@
   }
 
   .timer-card {
+    position: relative;
+    overflow: hidden;
     background-color: #252528;
     border-radius: 10px;
     padding: 10px;
@@ -236,7 +238,15 @@
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    transition: background-color 0.6s ease, border-left-color 0.6s ease;
+  }
+
+  .timer-fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 0%;
+    pointer-events: none;
+    z-index: 0;
+    transition: width 0.9s linear, background 0.5s ease;
   }
 
   .timer-card.done {
@@ -245,12 +255,19 @@
     animation: flash 0.8s infinite alternate;
   }
 
+  .timer-card.done .timer-fill {
+    width: 100%;
+    background: rgba(255, 45, 85, 0.45);
+  }
+
   @keyframes flash {
     from { background-color: #5c1010; }
     to { background-color: #b91c1c; }
   }
 
   .timer-top {
+    position: relative;
+    z-index: 1;
     display: flex;
     justify-content: space-between;
     align-items: baseline;
@@ -269,13 +286,15 @@
   }
 
   .btn-done {
+    position: relative;
+    z-index: 1;
     margin-top: 6px;
     padding: 7px;
     border: none;
     border-radius: 7px;
     font-size: 0.9rem;
     font-weight: bold;
-    background-color: rgba(255, 255, 255, 0.14);
+    background-color: rgba(255, 255, 255, 0.16);
     color: white;
     cursor: pointer;
   }
@@ -467,38 +486,47 @@
     return Math.round(a + (b - a) * t);
   }
 
-  function getTimerHeatStyle(timer) {
-    if (timer.done) return '';
+  // 回傳 { widthPct, fillBg, borderColor } 讓色塊由左向右填滿並漸變紅
+  function getFillState(timer) {
     const total = Math.max(timer.total, 1);
-    const progress = Math.min(1, Math.max(0, 1 - timer.remaining / total));
+    const progress = Math.min(100, Math.max(0, ((total - timer.remaining) / total) * 100));
+    const ratio = progress / 100;
 
-    let bgR, bgG, bgB, barR, barG, barB;
+    if (timer.done) {
+      return { widthPct: 100, fillBg: 'rgba(255, 45, 85, 0.5)', borderColor: '#ff2d55' };
+    }
+
+    let r, g, b, alpha, br, bg, bb;
     if (timer.remaining <= 10) {
       const t = (10 - timer.remaining) / 10;
-      bgR = lerp(76, 128, t);
-      bgG = lerp(34, 20, t);
-      bgB = lerp(24, 20, t);
-      barR = 255;
-      barG = lerp(120, 45, t);
-      barB = lerp(30, 58, t);
+      r = lerp(235, 255, t);
+      g = lerp(75, 45, t);
+      b = lerp(45, 65, t);
+      alpha = 0.45 + 0.25 * t;
+      br = 255; bg = lerp(110, 45, t); bb = lerp(35, 65, t);
     } else {
-      bgR = lerp(37, 105, progress);
-      bgG = lerp(37, 27, progress);
-      bgB = lerp(40, 27, progress);
-      if (progress < 0.5) {
-        const t = progress / 0.5;
-        barR = lerp(48, 255, t);
-        barG = lerp(209, 159, t);
-        barB = lerp(88, 10, t);
+      r = lerp(90, 220, ratio);
+      g = lerp(165, 45, ratio);
+      b = lerp(110, 45, ratio);
+      alpha = 0.22 + 0.28 * ratio;
+      if (ratio < 0.5) {
+        const t = ratio / 0.5;
+        br = lerp(48, 255, t);
+        bg = lerp(209, 159, t);
+        bb = lerp(88, 10, t);
       } else {
-        const t = (progress - 0.5) / 0.5;
-        barR = 255;
-        barG = lerp(159, 59, t);
-        barB = lerp(10, 48, t);
+        const t = (ratio - 0.5) / 0.5;
+        br = 255;
+        bg = lerp(159, 59, t);
+        bb = lerp(10, 48, t);
       }
     }
 
-    return `background-color: rgb(${bgR}, ${bgG}, ${bgB}); border-left-color: rgb(${barR}, ${barG}, ${barB});`;
+    return {
+      widthPct: progress,
+      fillBg: `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(2)})`,
+      borderColor: `rgb(${br}, ${bg}, ${bb})`
+    };
   }
 
   function saveItems() {
@@ -571,12 +599,13 @@
 
     list.innerHTML = '';
     activeTimers.forEach(t => {
+      const state = getFillState(t);
       const card = document.createElement('div');
       card.className = `timer-card ${t.done ? 'done' : ''}`;
-      const heatStyle = getTimerHeatStyle(t);
-      if (heatStyle) card.setAttribute('style', heatStyle);
+      card.style.borderLeftColor = state.borderColor;
 
       card.innerHTML = `
+        <div class="timer-fill" style="width: ${state.widthPct}%; background: ${state.fillBg};"></div>
         <div class="timer-top">
           <div class="timer-name">${t.name}</div>
           <div class="timer-countdown">${t.done ? '起鍋!' : formatTime(t.remaining)}</div>
