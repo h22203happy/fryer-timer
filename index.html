@@ -54,7 +54,7 @@
 
   header h1 {
     margin: 0;
-    font-size: 1.15rem;
+    font-size: 1.3rem;
     letter-spacing: 0.5px;
   }
 
@@ -64,7 +64,7 @@
     border: 1px solid var(--accent);
     padding: 2px 8px;
     border-radius: 6px;
-    font-size: 0.78rem;
+    font-size: 0.82rem;
     font-weight: bold;
   }
 
@@ -72,9 +72,9 @@
     background-color: #3a3a3c;
     color: white;
     border: none;
-    padding: 6px 11px;
+    padding: 6px 12px;
     border-radius: 8px;
-    font-size: 0.86rem;
+    font-size: 0.9rem;
     font-weight: bold;
     cursor: pointer;
   }
@@ -106,31 +106,31 @@
   .cat-block:first-child {
     border-top: none;
     padding-top: 0;
-    flex: 0.55;
+    flex: 0.58;
   }
 
   .cat-block:nth-child(2) {
-    flex: 1.65;
+    flex: 1.62;
   }
 
   .cat-block:nth-child(3) {
-    flex: 0.55;
+    flex: 0.58;
   }
 
   .cat-grid {
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(122px, 1fr));
     grid-auto-rows: 1fr;
-    gap: 5px;
+    gap: 6px;
   }
 
   .item-btn {
     background-color: var(--card);
-    border: 1.5px solid #3a3a3c;
-    border-radius: 9px;
-    padding: 4px 6px;
+    border: 1.8px solid #3a3a3c;
+    border-radius: 10px;
+    padding: 4px 8px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -165,8 +165,9 @@
   }
 
   .item-name {
-    font-size: 0.98rem;
-    font-weight: bold;
+    font-size: 1.32rem;
+    font-weight: 800;
+    letter-spacing: 0.5px;
     text-align: center;
     white-space: nowrap;
     overflow: hidden;
@@ -182,9 +183,9 @@
     color: white;
     border: none;
     border-radius: 50%;
-    width: 22px;
-    height: 22px;
-    font-size: 0.9rem;
+    width: 24px;
+    height: 24px;
+    font-size: 0.95rem;
     font-weight: bold;
     cursor: pointer;
     line-height: 1;
@@ -199,7 +200,7 @@
     border-color: var(--danger);
   }
 
-  /* 下半部：油鍋計時區（往上調多一點） */
+  /* 下半部：油鍋計時區 */
   .fryer-section {
     flex: 0.95;
     min-height: 220px;
@@ -212,7 +213,7 @@
 
   .fryer-header {
     padding: 7px 14px;
-    font-size: 0.98rem;
+    font-size: 1.02rem;
     font-weight: bold;
     color: var(--accent);
     display: flex;
@@ -227,7 +228,7 @@
     padding: 8px 10px;
     overflow-y: auto;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
     gap: 8px;
     align-content: start;
   }
@@ -236,7 +237,7 @@
     grid-column: 1 / -1;
     text-align: center;
     color: var(--text-sub);
-    font-size: 1.02rem;
+    font-size: 1.08rem;
     margin-top: 28px;
   }
 
@@ -258,7 +259,7 @@
     width: 0%;
     pointer-events: none;
     z-index: 0;
-    transition: width 0.9s linear, background 0.5s ease;
+    transition: width 0.4s linear, background 0.5s ease;
   }
 
   .timer-card.done {
@@ -287,12 +288,12 @@
   }
 
   .timer-name {
-    font-size: 1.12rem;
+    font-size: 1.2rem;
     font-weight: bold;
   }
 
   .timer-countdown {
-    font-size: 1.7rem;
+    font-size: 1.75rem;
     font-weight: bold;
     font-variant-numeric: tabular-nums;
   }
@@ -304,7 +305,7 @@
     padding: 7px;
     border: none;
     border-radius: 7px;
-    font-size: 0.9rem;
+    font-size: 0.92rem;
     font-weight: bold;
     background-color: rgba(255, 255, 255, 0.16);
     color: white;
@@ -397,7 +398,7 @@
   <section class="fryer-section">
     <div class="fryer-header">
       <span>🍳 目前在油鍋內 (<span id="activeCount">0</span>)</span>
-      <button class="btn-header" style="font-size: 0.82rem; padding: 4px 10px;" onclick="clearDone()">清除已完成</button>
+      <button class="btn-header" style="font-size: 0.84rem; padding: 4px 10px;" onclick="clearDone()">清除已完成</button>
     </div>
     <div class="active-list" id="activeList">
       <div class="empty-hint">點擊上方品項方塊，即可開始計時</div>
@@ -468,35 +469,99 @@
   ];
 
   const STORAGE_KEY = 'friedSoulZhunanMenuItems_v4';
-  let menuItems = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultItems;
-  let activeTimers = [];
-  let isEditMode = false;
-  let timerSeq = 1;
+  const TIMERS_KEY = 'friedSoulZhunanActiveTimers_v1';
 
-  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  function unlockAudio() {
-    if (audioCtx.state === 'suspended') audioCtx.resume();
+  let menuItems = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultItems;
+  let activeTimers = loadTimers();
+  let isEditMode = false;
+  let timerSeq = activeTimers.reduce((m, t) => Math.max(m, t.uid || 0), 0) + 1;
+  let lastAlarmAt = 0;
+  let tickHandle = null;
+
+  let audioCtx = null;
+  function ensureAudioCtx() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return null;
+    if (!audioCtx || audioCtx.state === 'closed') {
+      audioCtx = new AudioContextClass();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
   }
 
-  // 時間到：高音嗶嗶嗶連續三聲
   function playAlarmBeepTriple() {
-    unlockAudio();
-    const now = audioCtx.currentTime;
-    const freqs = [1320, 1568, 1760];
-    freqs.forEach((freq, idx) => {
-      const start = now + idx * 0.13;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(freq, start);
-      gain.gain.setValueAtTime(0.001, start);
-      gain.gain.exponentialRampToValueAtTime(0.22, start + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.1);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(start);
-      osc.stop(start + 0.11);
+    const nowMs = Date.now();
+    if (nowMs - lastAlarmAt < 900) return;
+    lastAlarmAt = nowMs;
+
+    try {
+      const ctx = ensureAudioCtx();
+      if (!ctx || ctx.state !== 'running') return;
+      const now = ctx.currentTime;
+      const freqs = [1320, 1568, 1760];
+      freqs.forEach((freq, idx) => {
+        const start = now + idx * 0.13;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.exponentialRampToValueAtTime(0.22, start + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.1);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.11);
+      });
+    } catch (_) {
+      // 忽略背景音訊權限例外，避免當機
+    }
+  }
+
+  function saveTimers() {
+    try {
+      localStorage.setItem(TIMERS_KEY, JSON.stringify(activeTimers));
+    } catch (_) {}
+  }
+
+  function loadTimers() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(TIMERS_KEY));
+      if (!Array.isArray(raw)) return [];
+      const now = Date.now();
+      return raw.map(t => {
+        const remaining = Math.max(0, Math.ceil((t.endTime - now) / 1000));
+        return {
+          uid: t.uid,
+          name: t.name,
+          total: t.total || 1,
+          endTime: t.endTime,
+          remaining,
+          done: remaining <= 0
+        };
+      });
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function syncTimersFromClock() {
+    const now = Date.now();
+    let alarmNeeded = false;
+    activeTimers.forEach(t => {
+      const rem = Math.max(0, Math.ceil((t.endTime - now) / 1000));
+      t.remaining = rem;
+      if (rem <= 0) {
+        t.done = true;
+        alarmNeeded = true;
+      }
     });
+    if (alarmNeeded && !document.hidden) {
+      playAlarmBeepTriple();
+    }
+    renderActiveTimers();
   }
 
   function formatTime(sec) {
@@ -600,14 +665,17 @@
   }
 
   function startTimer(item) {
-    unlockAudio();
+    ensureAudioCtx();
+    const now = Date.now();
     activeTimers.push({
       uid: timerSeq++,
       name: item.name,
       total: item.seconds,
+      endTime: now + item.seconds * 1000,
       remaining: item.seconds,
       done: false
     });
+    saveTimers();
     renderActiveTimers();
   }
 
@@ -620,7 +688,6 @@
       return;
     }
 
-    // 已完成優先，其次剩餘時間較少者自動補到最前面
     const sortedTimers = [...activeTimers].sort((a, b) => {
       if (a.done !== b.done) return a.done ? -1 : 1;
       if (a.remaining !== b.remaining) return a.remaining - b.remaining;
@@ -649,14 +716,16 @@
   }
 
   function removeTimer(uid) {
-    unlockAudio();
+    ensureAudioCtx();
     activeTimers = activeTimers.filter(t => t.uid !== uid);
+    saveTimers();
     renderActiveTimers();
   }
 
   function clearDone() {
-    unlockAudio();
+    ensureAudioCtx();
     activeTimers = activeTimers.filter(t => !t.done);
+    saveTimers();
     renderActiveTimers();
   }
 
@@ -697,28 +766,34 @@
     closeModal();
   }
 
-  setInterval(() => {
-    if (activeTimers.length === 0) return;
-    let alarmNeeded = false;
+  function startLoop() {
+    if (tickHandle) clearInterval(tickHandle);
+    tickHandle = setInterval(() => {
+      if (document.hidden || activeTimers.length === 0) return;
+      syncTimersFromClock();
+    }, 1000);
+  }
 
-    activeTimers.forEach(t => {
-      if (!t.done) {
-        t.remaining--;
-        if (t.remaining <= 0) {
-          t.remaining = 0;
-          t.done = true;
-          alarmNeeded = true;
-        }
-      } else {
-        alarmNeeded = true;
-      }
-    });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      saveTimers();
+    } else {
+      ensureAudioCtx();
+      syncTimersFromClock();
+      startLoop();
+    }
+  });
 
-    if (alarmNeeded) playAlarmBeepTriple();
-    renderActiveTimers();
-  }, 1000);
+  window.addEventListener('pageshow', () => {
+    activeTimers = loadTimers();
+    ensureAudioCtx();
+    syncTimersFromClock();
+    startLoop();
+  });
 
   renderMenu();
+  syncTimersFromClock();
+  startLoop();
 </script>
 </body>
 </html>
