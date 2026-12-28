@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>炸魂雞排竹南店 - 油炸計時器</title>
 <style>
   :root {
@@ -24,11 +24,11 @@
 
   body {
     margin: 0;
-    padding: 0;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif;
     background-color: var(--bg);
     color: var(--text);
-    height: 100vh;
+    height: 100dvh;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -36,19 +36,21 @@
 
   /* 頂部標題列 */
   header {
-    padding: 10px 20px;
+    padding: 12px 20px;
     background-color: var(--panel);
     display: flex;
     justify-content: space-between;
     align-items: center;
     border-bottom: 1px solid #333;
     flex-shrink: 0;
+    gap: 12px;
   }
 
   .title-area {
     display: flex;
     align-items: center;
     gap: 12px;
+    flex-wrap: wrap;
   }
 
   header h1 {
@@ -82,11 +84,31 @@
     background-color: #505054;
   }
 
-  /* 上半部：品項方塊區（針對26品項優化排版，平板一目了然） */
+  /* 上半部：分類與品項區 */
   .menu-section {
-    flex: 1.25;
-    padding: 12px;
+    flex: 1.2;
+    padding: 12px 16px;
     overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .cat-block {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .cat-title {
+    font-size: 1rem;
+    font-weight: bold;
+    color: var(--accent);
+    padding-left: 8px;
+    border-left: 4px solid var(--accent);
+  }
+
+  .cat-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
     gap: 10px;
@@ -153,7 +175,7 @@
 
   /* 下半部：油鍋計時區 */
   .fryer-section {
-    flex: 0.75;
+    flex: 0.8;
     background-color: var(--panel);
     border-top: 3px solid var(--accent);
     display: flex;
@@ -162,7 +184,7 @@
   }
 
   .fryer-header {
-    padding: 8px 20px;
+    padding: 10px 20px;
     font-size: 1.05rem;
     font-weight: bold;
     color: var(--accent);
@@ -174,7 +196,7 @@
 
   .active-list {
     flex: 1;
-    padding: 12px;
+    padding: 12px 16px;
     overflow-y: auto;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
@@ -290,7 +312,8 @@
     color: var(--text-sub);
   }
 
-  .form-group input {
+  .form-group input,
+  .form-group select {
     width: 100%;
     padding: 12px;
     border-radius: 8px;
@@ -331,10 +354,8 @@
     </div>
   </header>
 
-  <!-- 上方：品項按鈕區 -->
   <section class="menu-section" id="menuSection"></section>
 
-  <!-- 下方：目前在油鍋內 -->
   <section class="fryer-section">
     <div class="fryer-header">
       <span>🍳 目前在油鍋內 (<span id="activeCount">0</span>)</span>
@@ -345,10 +366,16 @@
     </div>
   </section>
 
-  <!-- 新增品項視窗 -->
   <div class="modal-overlay" id="modalOverlay">
     <div class="modal">
       <h2>新增炸物品項</h2>
+      <div class="form-group">
+        <label>分類</label>
+        <select id="newCategory">
+          <option value="cat1">第一類：主炸 / 肉類</option>
+          <option value="cat2">第二類：點心 / 蔬菜 / 配料</option>
+        </select>
+      </div>
       <div class="form-group">
         <label>品項名稱</label>
         <input type="text" id="newName" placeholder="例如：鹽酥雞">
@@ -365,46 +392,50 @@
   </div>
 
 <script>
-  // 炸魂雞排全品項時間表（雞皮已改為 5 分鐘 = 300 秒）
-  const defaultItems = [
-    // 左欄
-    { id: 1, name: '雞腿排', seconds: 570 },      // 9分30秒
-    { id: 2, name: '雞排', seconds: 425 },        // 7分05秒
-    { id: 3, name: '日式雞翅', seconds: 360 },    // 6分00秒
-    { id: 4, name: '無骨鹽酥雞', seconds: 180 },  // 3分00秒
-    { id: 5, name: '小雞塊', seconds: 240 },      // 4分00秒
-    { id: 6, name: '脆薯', seconds: 180 },        // 3分00秒
-    { id: 7, name: '檸檬雞柳', seconds: 240 },    // 4分00秒
-    { id: 8, name: '薯餅', seconds: 180 },        // 3分00秒
-    { id: 9, name: '米血', seconds: 120 },        // 2分00秒
-    { id: 10, name: '銀絲卷', seconds: 180 },     // 3分00秒
-    { id: 11, name: '炸湯圓', seconds: 120 },     // 2分00秒
-    { id: 12, name: '乳酪條', seconds: 120 },     // 2分00秒
-    { id: 13, name: '洋蔥圈', seconds: 180 },     // 3分00秒 (依手寫修改)
-    { id: 14, name: '雞皮', seconds: 300 },       // 5分00秒 (依指示修改)
-    // 右欄
-    { id: 15, name: '日式雞腿', seconds: 840 },   // 14分00秒
-    { id: 16, name: '日式雞塊', seconds: 840 },   // 14分00秒
-    { id: 17, name: '無骨雞柳條', seconds: 180 }, // 3分00秒
-    { id: 18, name: '甜不辣', seconds: 240 },     // 4分00秒
-    { id: 19, name: '黃金地瓜', seconds: 120 },   // 2分00秒
-    { id: 20, name: '厚切杏鮑菇', seconds: 240 }, // 4分00秒
-    { id: 21, name: '玉米筍', seconds: 60 },      // 1分00秒
-    { id: 22, name: '百頁豆腐', seconds: 240 },   // 4分00秒
-    { id: 23, name: '花枝燒丸', seconds: 240 },   // 4分00秒
-    { id: 24, name: '四季豆', seconds: 60 },      // 1分00秒
-    { id: 25, name: '魷魚丁', seconds: 120 },     // 2分00秒
-    { id: 26, name: '年糕', seconds: 180 }        // 3分00秒
+  const categories = [
+    { id: 'cat1', label: '第一類：主炸 / 肉類' },
+    { id: 'cat2', label: '第二類：點心 / 蔬菜 / 配料' }
   ];
 
-  // 更換儲存 Key 以強制載入最新菜單
-  const STORAGE_KEY = 'friedSoulZhunanMenuItems_v1';
+  // 洋蔥圈已移至第二類；雞皮保留 5 分鐘 (300 秒)
+  const defaultItems = [
+    // 第一類：主炸 / 肉類
+    { id: 1, category: 'cat1', name: '雞腿排', seconds: 570 },
+    { id: 2, category: 'cat1', name: '雞排', seconds: 425 },
+    { id: 3, category: 'cat1', name: '日式雞翅', seconds: 360 },
+    { id: 4, category: 'cat1', name: '無骨鹽酥雞', seconds: 180 },
+    { id: 5, category: 'cat1', name: '小雞塊', seconds: 240 },
+    { id: 7, category: 'cat1', name: '檸檬雞柳', seconds: 240 },
+    { id: 14, category: 'cat1', name: '雞皮', seconds: 300 },
+    { id: 15, category: 'cat1', name: '日式雞腿', seconds: 840 },
+    { id: 16, category: 'cat1', name: '日式雞塊', seconds: 840 },
+    { id: 17, category: 'cat1', name: '無骨雞柳條', seconds: 180 },
+    { id: 25, category: 'cat1', name: '魷魚丁', seconds: 120 },
+
+    // 第二類：點心 / 蔬菜 / 配料（含洋蔥圈）
+    { id: 13, category: 'cat2', name: '洋蔥圈', seconds: 180 },
+    { id: 6, category: 'cat2', name: '脆薯', seconds: 180 },
+    { id: 8, category: 'cat2', name: '薯餅', seconds: 180 },
+    { id: 9, category: 'cat2', name: '米血', seconds: 120 },
+    { id: 10, category: 'cat2', name: '銀絲卷', seconds: 180 },
+    { id: 11, category: 'cat2', name: '炸湯圓', seconds: 120 },
+    { id: 12, category: 'cat2', name: '乳酪條', seconds: 120 },
+    { id: 18, category: 'cat2', name: '甜不辣', seconds: 240 },
+    { id: 19, category: 'cat2', name: '黃金地瓜', seconds: 120 },
+    { id: 20, category: 'cat2', name: '厚切杏鮑菇', seconds: 240 },
+    { id: 21, category: 'cat2', name: '玉米筍', seconds: 60 },
+    { id: 22, category: 'cat2', name: '百頁豆腐', seconds: 240 },
+    { id: 23, category: 'cat2', name: '花枝燒丸', seconds: 240 },
+    { id: 24, category: 'cat2', name: '四季豆', seconds: 60 },
+    { id: 26, category: 'cat2', name: '年糕', seconds: 180 }
+  ];
+
+  const STORAGE_KEY = 'friedSoulZhunanMenuItems_v2';
   let menuItems = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultItems;
   let activeTimers = [];
   let isEditMode = false;
   let timerSeq = 1;
 
-  // 提示音產生器
   const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
   function playBeep() {
     if (audioCtx.state === 'suspended') audioCtx.resume();
@@ -435,27 +466,46 @@
     container.className = isEditMode ? 'menu-section edit-mode' : 'menu-section';
     container.innerHTML = '';
 
-    menuItems.forEach(item => {
-      const btn = document.createElement('div');
-      btn.className = 'item-btn';
-      btn.onclick = () => {
-        if (!isEditMode) startTimer(item);
-      };
+    categories.forEach(cat => {
+      const itemsInCat = menuItems.filter(i => i.category === cat.id);
+      if (itemsInCat.length === 0) return;
 
-      const delBtn = document.createElement('button');
-      delBtn.className = 'delete-badge';
-      delBtn.textContent = '×';
-      delBtn.onclick = (e) => {
-        e.stopPropagation();
-        deleteItem(item.id);
-      };
+      const block = document.createElement('div');
+      block.className = 'cat-block';
 
-      btn.innerHTML = `
-        <div class="item-name">${item.name}</div>
-        <div class="item-time">${formatTime(item.seconds)}</div>
-      `;
-      btn.appendChild(delBtn);
-      container.appendChild(btn);
+      const title = document.createElement('div');
+      title.className = 'cat-title';
+      title.textContent = cat.label;
+      block.appendChild(title);
+
+      const grid = document.createElement('div');
+      grid.className = 'cat-grid';
+
+      itemsInCat.forEach(item => {
+        const btn = document.createElement('div');
+        btn.className = 'item-btn';
+        btn.onclick = () => {
+          if (!isEditMode) startTimer(item);
+        };
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'delete-badge';
+        delBtn.textContent = '×';
+        delBtn.onclick = (e) => {
+          e.stopPropagation();
+          deleteItem(item.id);
+        };
+
+        btn.innerHTML = `
+          <div class="item-name">${item.name}</div>
+          <div class="item-time">${formatTime(item.seconds)}</div>
+        `;
+        btn.appendChild(delBtn);
+        grid.appendChild(btn);
+      });
+
+      block.appendChild(grid);
+      container.appendChild(block);
     });
   }
 
@@ -523,6 +573,7 @@
   }
 
   function openModal() {
+    document.getElementById('newCategory').value = 'cat1';
     document.getElementById('newName').value = '';
     document.getElementById('newSeconds').value = '';
     document.getElementById('modalOverlay').style.display = 'flex';
@@ -533,13 +584,14 @@
   }
 
   function addItem() {
+    const category = document.getElementById('newCategory').value;
     const name = document.getElementById('newName').value.trim();
     const seconds = parseInt(document.getElementById('newSeconds').value, 10);
     if (!name || isNaN(seconds) || seconds <= 0) {
       alert('請輸入正確的品項名稱與秒數！');
       return;
     }
-    menuItems.push({ id: Date.now(), name, seconds });
+    menuItems.push({ id: Date.now(), category, name, seconds });
     saveItems();
     renderMenu();
     closeModal();
@@ -570,3 +622,4 @@
 </script>
 </body>
 </html>
+
