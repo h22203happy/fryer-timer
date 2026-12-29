@@ -478,9 +478,9 @@
   let lastAlarmAt = 0;
   let tickHandle = null;
 
-  // 產生短促高音 WAV Data URI 作為 iPadOS Web Audio 備援
-  function makeBeepWavDataUri(freq = 1568, durationMs = 110) {
-    const sampleRate = 8000;
+  // 尖銳高頻 WAV Data URI 作為 iPadOS 備援
+  function makeSharpBeepWavDataUri(freq = 2637, durationMs = 95) {
+    const sampleRate = 16000;
     const numSamples = Math.floor((sampleRate * durationMs) / 1000);
     const buffer = new ArrayBuffer(44 + numSamples * 2);
     const view = new DataView(buffer);
@@ -499,9 +499,11 @@
     writeStr(36, 'data');
     view.setUint32(40, numSamples * 2, true);
     for (let i = 0; i < numSamples; i++) {
-      const env = Math.min(1, i / 40) * Math.min(1, (numSamples - i) / 40);
-      const val = Math.sin((2 * Math.PI * freq * i) / sampleRate) * 0.7 * env;
-      view.setInt16(44 + i * 2, val * 32767, true);
+      const phase = (freq * i) / sampleRate;
+      const saw = 2 * (phase - Math.floor(phase + 0.5));
+      const clipped = Math.max(-1, Math.min(1, saw * 1.4));
+      const env = Math.min(1, i / 25) * Math.min(1, (numSamples - i) / 25);
+      view.setInt16(44 + i * 2, clipped * 0.85 * env * 32767, true);
     }
     let bin = '';
     const bytes = new Uint8Array(buffer);
@@ -509,8 +511,9 @@
     return 'data:audio/wav;base64,' + btoa(bin);
   }
 
-  const beepAudios = [1320, 1568, 1760].map(f => {
-    const a = new Audio(makeBeepWavDataUri(f, 110));
+  const sharpFreqs = [2200, 2637, 3136];
+  const beepAudios = sharpFreqs.map(f => {
+    const a = new Audio(makeSharpBeepWavDataUri(f, 95));
     a.preload = 'auto';
     return a;
   });
@@ -538,33 +541,31 @@
       const ctx = ensureAudioCtx();
       if (ctx && ctx.state === 'running') {
         const now = ctx.currentTime;
-        const freqs = [1320, 1568, 1760];
-        freqs.forEach((freq, idx) => {
-          const start = now + idx * 0.13;
+        sharpFreqs.forEach((freq, idx) => {
+          const start = now + idx * 0.11;
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
-          osc.type = 'square';
+          osc.type = 'sawtooth';
           osc.frequency.setValueAtTime(freq, start);
           gain.gain.setValueAtTime(0.001, start);
-          gain.gain.exponentialRampToValueAtTime(0.28, start + 0.015);
-          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.1);
+          gain.gain.exponentialRampToValueAtTime(0.32, start + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.001, start + 0.09);
           osc.connect(gain);
           gain.connect(ctx.destination);
           osc.start(start);
-          osc.stop(start + 0.11);
+          osc.stop(start + 0.095);
         });
         playedWebAudio = true;
       }
     } catch (_) {}
 
-    // 同步/備援播放 WAV 三連嗶（iPadOS 較容易放行）
     beepAudios.forEach((aud, idx) => {
       setTimeout(() => {
         try {
           aud.currentTime = 0;
           aud.play().catch(() => {});
         } catch (_) {}
-      }, idx * 135);
+      }, idx * 115);
     });
     if (!playedWebAudio) ensureAudioCtx();
   }
