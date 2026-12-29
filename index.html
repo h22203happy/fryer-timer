@@ -253,6 +253,11 @@
     justify-content: space-between;
   }
 
+  .timer-card.paused {
+    border-left-color: #a1a1a6 !important;
+    outline: 1.5px dashed #a1a1a6;
+  }
+
   .timer-fill {
     position: absolute;
     inset: 0 auto 0 0;
@@ -305,11 +310,16 @@
     padding: 7px;
     border: none;
     border-radius: 7px;
-    font-size: 0.92rem;
+    font-size: 0.9rem;
     font-weight: bold;
     background-color: rgba(255, 255, 255, 0.16);
     color: white;
     cursor: pointer;
+  }
+
+  .timer-card.paused .btn-done {
+    background-color: rgba(255, 159, 10, 0.28);
+    color: #ffe8c2;
   }
 
   .timer-card.done .btn-done {
@@ -469,7 +479,7 @@
   ];
 
   const STORAGE_KEY = 'friedSoulZhunanMenuItems_v5';
-  const TIMERS_KEY = 'friedSoulZhunanActiveTimers_v1';
+  const TIMERS_KEY = 'friedSoulZhunanActiveTimers_v2';
 
   let menuItems = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultItems;
   let activeTimers = loadTimers();
@@ -477,8 +487,8 @@
   let timerSeq = activeTimers.reduce((m, t) => Math.max(m, t.uid || 0), 0) + 1;
   let lastAlarmAt = 0;
   let tickHandle = null;
+  const pendingClickTimers = {};
 
-  // 尖銳高頻 WAV Data URI 作為 iPadOS 備援
   function makeSharpBeepWavDataUri(freq = 2637, durationMs = 95) {
     const sampleRate = 16000;
     const numSamples = Math.floor((sampleRate * durationMs) / 1000);
@@ -588,14 +598,19 @@
       if (!Array.isArray(raw)) return [];
       const now = Date.now();
       return raw.map(t => {
-        const remaining = Math.max(0, Math.ceil((t.endTime - now) / 1000));
+        const paused = Boolean(t.paused);
+        const remaining = paused
+          ? Math.max(0, t.remaining || 0)
+          : Math.max(0, Math.ceil((t.endTime - now) / 1000));
+        const done = !paused && remaining <= 0;
         return {
           uid: t.uid,
           name: t.name,
           total: t.total || 1,
-          endTime: t.endTime,
+          endTime: t.endTime || now,
           remaining,
-          done: remaining <= 0
+          paused,
+          done
         };
       });
     } catch (_) {
@@ -607,6 +622,10 @@
     const now = Date.now();
     let alarmNeeded = false;
     activeTimers.forEach(t => {
+      if (t.done || t.paused) {
+        if (t.done) alarmNeeded = true;
+        return;
+      }
       const rem = Math.max(0, Math.ceil((t.endTime - now) / 1000));
       t.remaining = rem;
       if (rem <= 0) {
@@ -729,10 +748,56 @@
       total: item.seconds,
       endTime: now + item.seconds * 1000,
       remaining: item.seconds,
+      paused: false,
       done: false
     });
     saveTimers();
     renderActiveTimers();
+  }
+
+  function togglePauseTimer(uid) {
+    ensureAudioCtx();
+    const target = activeTimers.find(t => t.uid === uid);
+    if (!target || target.done) return;
+
+    if (!target.paused) {
+      target.remaining = Math.max(0, Math.ceil((target.endTime - Date.now()) / 1000));
+      target.paused = true;
+    } else {
+      target.endTime = Date.now() + Math.max(1, target.remaining) * 1000;
+      target.paused = false;
+    }
+    saveTimers();
+    renderActiveTimers();
+  }
+
+  function removeTimer(uid) {
+    ensureAudioCtx();
+    if (pendingClickTimers[uid]) {
+      clearTimeout(pendingClickTimers[uid]);
+      delete pendingClickTimers[uid];
+    }
+    activeTimers = activeTimers.filter(t => t.uid !== uid);
+    saveTimers();
+    renderActiveTimers();
+  }
+
+  function handleTimerBtnClick(uid, isDone) {
+    ensureAudioCtx();
+    if (isDone) {
+      removeTimer(uid);
+      return;
+    }
+    if (pendingClickTimers[uid]) {
+      clearTimeout(pendingClickTimers[uid]);
+      delete pendingClickTimers[uid];
+      removeTimer(uid);
+      return;
+    }
+    pendingClickTimers[uid] = setTimeout(() => {
+      delete pendingClickTimers[uid];
+      togglePauseTimer(uid);
+    }, 280);
   }
 
   function renderActiveTimers() {
@@ -754,8 +819,12 @@
     sortedTimers.forEach(t => {
       const state = getFillState(t);
       const card = document.createElement('div');
-      card.className = `timer-card ${t.done ? 'done' : ''}`;
+      card.className = `timer-card ${t.done ? 'done' : ''} ${t.paused ? 'paused' : ''}`;
       card.style.borderLeftColor = state.borderColor;
+
+      const labelText = t.done
+        ? '✔ 完成起鍋'
+        : (t.paused ? '⏸ 已暫停 · 點一下繼續' : '點一下暫停 · 點兩下取消');
 
       card.innerHTML = `
         <div class="timer-fill" style="width: ${state.widthPct}%; background: ${state.fillBg};"></div>
@@ -763,19 +832,12 @@
           <div class="timer-name">${t.name}</div>
           <div class="timer-countdown">${t.done ? '起鍋!' : formatTime(t.remaining)}</div>
         </div>
-        <button class="btn-done" onclick="removeTimer(${t.uid})">
-          ${t.done ? '✔ 完成起鍋' : '取消 / 提早起鍋'}
+        <button class="btn-done" onclick="handleTimerBtnClick(${t.uid}, ${t.done})">
+          ${labelText}
         </button>
       `;
       list.appendChild(card);
     });
-  }
-
-  function removeTimer(uid) {
-    ensureAudioCtx();
-    activeTimers = activeTimers.filter(t => t.uid !== uid);
-    saveTimers();
-    renderActiveTimers();
   }
 
   function clearDone() {
