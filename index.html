@@ -43,40 +43,93 @@
     border-bottom: 1px solid #333;
     flex-shrink: 0;
     gap: 10px;
+    min-width: 0;
   }
 
   .title-area {
     display: flex;
     align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
   }
 
   header h1 {
     margin: 0;
-    font-size: 1.3rem;
+    font-size: 1.25rem;
     letter-spacing: 0.5px;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .temp-badge {
     background: #332712;
     color: var(--accent);
     border: 1px solid var(--accent);
-    padding: 2px 8px;
+    padding: 2px 7px;
     border-radius: 6px;
-    font-size: 0.82rem;
+    font-size: 0.78rem;
     font-weight: bold;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* 最上方同品項數量統計（單行不換行、不影響版面） */
+  .summary-strip {
+    display: none;
+    align-items: center;
+    gap: 5px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    min-width: 0;
+    padding-left: 4px;
+  }
+
+  .summary-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .summary-strip.has-items {
+    display: flex;
+  }
+
+  .summary-chip {
+    flex-shrink: 0;
+    background: #2c2c2e;
+    border: 1px solid #48484a;
+    color: #f2f2f7;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .summary-chip.done {
+    background: #5c1010;
+    border-color: var(--danger);
+    color: #ffd6d6;
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
   }
 
   .btn-header {
     background-color: #3a3a3c;
     color: white;
     border: none;
-    padding: 6px 12px;
+    padding: 6px 11px;
     border-radius: 8px;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     font-weight: bold;
     cursor: pointer;
+    white-space: nowrap;
   }
 
   .btn-header:active {
@@ -228,7 +281,7 @@
     padding: 8px 10px;
     overflow-y: auto;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
     gap: 8px;
     align-content: start;
   }
@@ -288,16 +341,39 @@
     z-index: 1;
     display: flex;
     justify-content: space-between;
-    align-items: baseline;
+    align-items: center;
+    gap: 6px;
     margin-bottom: 4px;
+  }
+
+  .timer-name-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
   }
 
   .timer-name {
     font-size: 1.2rem;
     font-weight: bold;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .qty-badge {
+    flex-shrink: 0;
+    background: var(--accent);
+    color: #000;
+    font-size: 0.92rem;
+    font-weight: 900;
+    padding: 1px 7px;
+    border-radius: 999px;
+    line-height: 1.3;
   }
 
   .timer-countdown {
+    flex-shrink: 0;
     font-size: 1.75rem;
     font-weight: bold;
     font-variant-numeric: tabular-nums;
@@ -395,12 +471,13 @@
   <header>
     <div class="title-area">
       <h1>🔥 炸魂雞排竹南店</h1>
-      <span class="temp-badge">油溫 165°C ~ 175°C (勿超180°C)</span>
+      <span class="temp-badge">165~175°C</span>
+      <div class="summary-strip" id="summaryStrip" aria-label="油鍋同品項統計"></div>
     </div>
-    <div>
+    <div class="header-actions">
       <button class="btn-header" onclick="testSound()">🔊 測試音效</button>
-      <button class="btn-header" id="editBtn" style="margin-left: 6px;" onclick="toggleEditMode()">編輯/刪除</button>
-      <button class="btn-header" style="background: var(--accent); color: #000; margin-left: 6px;" onclick="openModal()">+ 新增品項</button>
+      <button class="btn-header" id="editBtn" onclick="toggleEditMode()">編輯/刪除</button>
+      <button class="btn-header" style="background: var(--accent); color: #000;" onclick="openModal()">+ 新增品項</button>
     </div>
   </header>
 
@@ -479,7 +556,7 @@
   ];
 
   const STORAGE_KEY = 'friedSoulZhunanMenuItems_v5';
-  const TIMERS_KEY = 'friedSoulZhunanActiveTimers_v2';
+  const TIMERS_KEY = 'friedSoulZhunanActiveTimers_v3';
 
   let menuItems = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultItems;
   let activeTimers = loadTimers();
@@ -755,48 +832,113 @@
     renderActiveTimers();
   }
 
-  function togglePauseTimer(uid) {
-    ensureAudioCtx();
-    const target = activeTimers.find(t => t.uid === uid);
-    if (!target || target.done) return;
+  function getGroupedTimers() {
+    const map = new Map();
+    activeTimers.forEach(t => {
+      if (!map.has(t.name)) {
+        map.set(t.name, {
+          name: t.name,
+          count: 1,
+          lead: t,
+          uids: [t.uid],
+          doneCount: t.done ? 1 : 0,
+          allPaused: t.paused
+        });
+      } else {
+        const g = map.get(t.name);
+        g.count += 1;
+        g.uids.push(t.uid);
+        if (t.done) g.doneCount += 1;
+        if (!t.paused) g.allPaused = false;
 
-    if (!target.paused) {
-      target.remaining = Math.max(0, Math.ceil((target.endTime - Date.now()) / 1000));
-      target.paused = true;
-    } else {
-      target.endTime = Date.now() + Math.max(1, target.remaining) * 1000;
-      target.paused = false;
+        const leadRank = g.lead.done ? -1 : g.lead.remaining;
+        const curRank = t.done ? -1 : t.remaining;
+        if (curRank < leadRank) {
+          g.lead = t;
+        }
+      }
+    });
+
+    return [...map.values()].sort((a, b) => {
+      const aDone = a.doneCount > 0;
+      const bDone = b.doneCount > 0;
+      if (aDone !== bDone) return aDone ? -1 : 1;
+      if (a.lead.remaining !== b.lead.remaining) return a.lead.remaining - b.lead.remaining;
+      return a.lead.uid - b.lead.uid;
+    });
+  }
+
+  function renderTopSummary(groups) {
+    const strip = document.getElementById('summaryStrip');
+    if (!groups || groups.length === 0) {
+      strip.className = 'summary-strip';
+      strip.innerHTML = '';
+      return;
     }
+
+    const sortedForSummary = [...groups].sort((a, b) => {
+      const aDone = a.doneCount > 0;
+      const bDone = b.doneCount > 0;
+      if (aDone !== bDone) return aDone ? -1 : 1;
+      if (b.count !== a.count) return b.count - a.count;
+      return a.lead.remaining - b.lead.remaining;
+    });
+
+    strip.className = 'summary-strip has-items';
+    strip.innerHTML = sortedForSummary
+      .map(g => {
+        const doneCls = g.doneCount > 0 ? 'done' : '';
+        return `<span class="summary-chip ${doneCls}">${g.name}×${g.count}</span>`;
+      })
+      .join('');
+  }
+
+  function togglePauseGroup(name) {
+    ensureAudioCtx();
+    const groupItems = activeTimers.filter(t => t.name === name && !t.done);
+    if (groupItems.length === 0) return;
+
+    const shouldPause = !groupItems.every(t => t.paused);
+    const now = Date.now();
+    groupItems.forEach(t => {
+      if (shouldPause) {
+        t.remaining = Math.max(0, Math.ceil((t.endTime - now) / 1000));
+        t.paused = true;
+      } else {
+        t.endTime = now + Math.max(1, t.remaining) * 1000;
+        t.paused = false;
+      }
+    });
     saveTimers();
     renderActiveTimers();
   }
 
-  function removeTimer(uid) {
+  function removeGroup(name) {
     ensureAudioCtx();
-    if (pendingClickTimers[uid]) {
-      clearTimeout(pendingClickTimers[uid]);
-      delete pendingClickTimers[uid];
+    if (pendingClickTimers[name]) {
+      clearTimeout(pendingClickTimers[name]);
+      delete pendingClickTimers[name];
     }
-    activeTimers = activeTimers.filter(t => t.uid !== uid);
+    activeTimers = activeTimers.filter(t => t.name !== name);
     saveTimers();
     renderActiveTimers();
   }
 
-  function handleTimerBtnClick(uid, isDone) {
+  function handleGroupBtnClick(name, hasDone) {
     ensureAudioCtx();
-    if (isDone) {
-      removeTimer(uid);
+    if (hasDone) {
+      removeGroup(name);
       return;
     }
-    if (pendingClickTimers[uid]) {
-      clearTimeout(pendingClickTimers[uid]);
-      delete pendingClickTimers[uid];
-      removeTimer(uid);
+    if (pendingClickTimers[name]) {
+      clearTimeout(pendingClickTimers[name]);
+      delete pendingClickTimers[name];
+      removeGroup(name);
       return;
     }
-    pendingClickTimers[uid] = setTimeout(() => {
-      delete pendingClickTimers[uid];
-      togglePauseTimer(uid);
+    pendingClickTimers[name] = setTimeout(() => {
+      delete pendingClickTimers[name];
+      togglePauseGroup(name);
     }, 280);
   }
 
@@ -805,34 +947,42 @@
     document.getElementById('activeCount').textContent = activeTimers.length;
 
     if (activeTimers.length === 0) {
+      renderTopSummary([]);
       list.innerHTML = '<div class="empty-hint">點擊上方品項方塊，即可開始計時</div>';
       return;
     }
 
-    const sortedTimers = [...activeTimers].sort((a, b) => {
-      if (a.done !== b.done) return a.done ? -1 : 1;
-      if (a.remaining !== b.remaining) return a.remaining - b.remaining;
-      return a.uid - b.uid;
-    });
-
+    const groups = getGroupedTimers();
+    renderTopSummary(groups);
     list.innerHTML = '';
-    sortedTimers.forEach(t => {
-      const state = getFillState(t);
+
+    groups.forEach(g => {
+      const lead = g.lead;
+      const hasDone = g.doneCount > 0;
+      const isPaused = !hasDone && g.allPaused;
+      const state = getFillState({ ...lead, done: hasDone });
+
       const card = document.createElement('div');
-      card.className = `timer-card ${t.done ? 'done' : ''} ${t.paused ? 'paused' : ''}`;
+      card.className = `timer-card ${hasDone ? 'done' : ''} ${isPaused ? 'paused' : ''}`;
       card.style.borderLeftColor = state.borderColor;
 
-      const labelText = t.done
+      const qtyBadge = g.count > 1 ? `<span class="qty-badge">×${g.count}</span>` : '';
+      const labelText = hasDone
         ? '✔ 完成起鍋'
-        : (t.paused ? '⏸ 已暫停 · 點一下繼續' : '點一下暫停 · 點兩下取消');
+        : (isPaused ? '⏸ 已暫停 · 點一下繼續' : '點一下暫停 · 點兩下取消');
+
+      const safeName = encodeURIComponent(g.name);
 
       card.innerHTML = `
         <div class="timer-fill" style="width: ${state.widthPct}%; background: ${state.fillBg};"></div>
         <div class="timer-top">
-          <div class="timer-name">${t.name}</div>
-          <div class="timer-countdown">${t.done ? '起鍋!' : formatTime(t.remaining)}</div>
+          <div class="timer-name-wrap">
+            <div class="timer-name">${g.name}</div>
+            ${qtyBadge}
+          </div>
+          <div class="timer-countdown">${hasDone ? '起鍋!' : formatTime(lead.remaining)}</div>
         </div>
-        <button class="btn-done" onclick="handleTimerBtnClick(${t.uid}, ${t.done})">
+        <button class="btn-done" onclick="handleGroupBtnClick(decodeURIComponent('${safeName}'), ${hasDone})">
           ${labelText}
         </button>
       `;
