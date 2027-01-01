@@ -521,6 +521,7 @@
 
 <script>
   const categories = ['cat1', 'cat2', 'cat3'];
+  const MERGE_WINDOW_MS = 3000; // 同品項僅限 3 秒內快速點才合併
 
   const defaultItems = [
     // 1. 雞排、雞腿排、日式雞腿、日式雞塊
@@ -556,12 +557,13 @@
   ];
 
   const STORAGE_KEY = 'friedSoulZhunanMenuItems_v5';
-  const TIMERS_KEY = 'friedSoulZhunanActiveTimers_v3';
+  const TIMERS_KEY = 'friedSoulZhunanActiveTimers_v4';
 
   let menuItems = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultItems;
   let activeTimers = loadTimers();
   let isEditMode = false;
   let timerSeq = activeTimers.reduce((m, t) => Math.max(m, t.uid || 0), 0) + 1;
+  let batchSeq = activeTimers.reduce((m, t) => Math.max(m, t.batchId || 0), 0) + 1;
   let lastAlarmAt = 0;
   let tickHandle = null;
   const pendingClickTimers = {};
@@ -682,6 +684,8 @@
         const done = !paused && remaining <= 0;
         return {
           uid: t.uid,
+          batchId: t.batchId || t.uid,
+          lastAddedAt: t.lastAddedAt || t.endTime || now,
           name: t.name,
           total: t.total || 1,
           endTime: t.endTime || now,
@@ -819,8 +823,19 @@
   function startTimer(item) {
     ensureAudioCtx();
     const now = Date.now();
+    const recentBatchItem = activeTimers.find(
+      t => t.name === item.name && !t.done && (now - (t.lastAddedAt || 0)) <= MERGE_WINDOW_MS
+    );
+
+    const batchId = recentBatchItem ? recentBatchItem.batchId : batchSeq++;
+    activeTimers.forEach(t => {
+      if (t.batchId === batchId) t.lastAddedAt = now;
+    });
+
     activeTimers.push({
       uid: timerSeq++,
+      batchId,
+      lastAddedAt: now,
       name: item.name,
       total: item.seconds,
       endTime: now + item.seconds * 1000,
@@ -832,22 +847,23 @@
     renderActiveTimers();
   }
 
+  // 僅合併同品項且在 3 秒內連續加入的批次（batchId）
   function getGroupedTimers() {
     const map = new Map();
     activeTimers.forEach(t => {
-      if (!map.has(t.name)) {
-        map.set(t.name, {
+      const key = t.batchId;
+      if (!map.has(key)) {
+        map.set(key, {
+          batchId: key,
           name: t.name,
           count: 1,
           lead: t,
-          uids: [t.uid],
           doneCount: t.done ? 1 : 0,
           allPaused: t.paused
         });
       } else {
-        const g = map.get(t.name);
+        const g = map.get(key);
         g.count += 1;
-        g.uids.push(t.uid);
         if (t.done) g.doneCount += 1;
         if (!t.paused) g.allPaused = false;
 
@@ -864,10 +880,11 @@
       const bDone = b.doneCount > 0;
       if (aDone !== bDone) return aDone ? -1 : 1;
       if (a.lead.remaining !== b.lead.remaining) return a.lead.remaining - b.lead.remaining;
-      return a.lead.uid - b.lead.uid;
+      return a.batchId - b.batchId;
     });
   }
 
+  // 最上方統計條：依品項名稱彙總目前油鍋內總數（含分批）
   function renderTopSummary(groups) {
     const strip = document.getElementById('summaryStrip');
     if (!groups || groups.length === 0) {
@@ -876,31 +893,46 @@
       return;
     }
 
-    const sortedForSummary = [...groups].sort((a, b) => {
-      const aDone = a.doneCount > 0;
-      const bDone = b.doneCount > 0;
-      if (aDone !== bDone) return aDone ? -1 : 1;
+    const byName = new Map();
+    groups.forEach(g => {
+      if (!byName.has(g.name)) {
+        byName.set(g.name, {
+          name: g.name,
+          count: g.count,
+          hasDone: g.doneCount > 0,
+          minRemaining: g.lead.remaining
+        });
+      } else {
+        const s = byName.get(g.name);
+        s.count += g.count;
+        if (g.doneCount > 0) s.hasDone = true;
+        if (g.lead.remaining < s.minRemaining) s.minRemaining = g.lead.remaining;
+      }
+    });
+
+    const sortedForSummary = [...byName.values()].sort((a, b) => {
+      if (a.hasDone !== b.hasDone) return a.hasDone ? -1 : 1;
       if (b.count !== a.count) return b.count - a.count;
-      return a.lead.remaining - b.lead.remaining;
+      return a.minRemaining - b.minRemaining;
     });
 
     strip.className = 'summary-strip has-items';
     strip.innerHTML = sortedForSummary
-      .map(g => {
-        const doneCls = g.doneCount > 0 ? 'done' : '';
-        return `<span class="summary-chip ${doneCls}">${g.name}×${g.count}</span>`;
+      .map(s => {
+        const doneCls = s.hasDone ? 'done' : '';
+        return `<span class="summary-chip ${doneCls}">${s.name}×${s.count}</span>`;
       })
       .join('');
   }
 
-  function togglePauseGroup(name) {
+  function togglePauseBatch(batchId) {
     ensureAudioCtx();
-    const groupItems = activeTimers.filter(t => t.name === name && !t.done);
-    if (groupItems.length === 0) return;
+    const batchItems = activeTimers.filter(t => t.batchId === batchId && !t.done);
+    if (batchItems.length === 0) return;
 
-    const shouldPause = !groupItems.every(t => t.paused);
+    const shouldPause = !batchItems.every(t => t.paused);
     const now = Date.now();
-    groupItems.forEach(t => {
+    batchItems.forEach(t => {
       if (shouldPause) {
         t.remaining = Math.max(0, Math.ceil((t.endTime - now) / 1000));
         t.paused = true;
@@ -913,32 +945,32 @@
     renderActiveTimers();
   }
 
-  function removeGroup(name) {
+  function removeBatch(batchId) {
     ensureAudioCtx();
-    if (pendingClickTimers[name]) {
-      clearTimeout(pendingClickTimers[name]);
-      delete pendingClickTimers[name];
+    if (pendingClickTimers[batchId]) {
+      clearTimeout(pendingClickTimers[batchId]);
+      delete pendingClickTimers[batchId];
     }
-    activeTimers = activeTimers.filter(t => t.name !== name);
+    activeTimers = activeTimers.filter(t => t.batchId !== batchId);
     saveTimers();
     renderActiveTimers();
   }
 
-  function handleGroupBtnClick(name, hasDone) {
+  function handleBatchBtnClick(batchId, hasDone) {
     ensureAudioCtx();
     if (hasDone) {
-      removeGroup(name);
+      removeBatch(batchId);
       return;
     }
-    if (pendingClickTimers[name]) {
-      clearTimeout(pendingClickTimers[name]);
-      delete pendingClickTimers[name];
-      removeGroup(name);
+    if (pendingClickTimers[batchId]) {
+      clearTimeout(pendingClickTimers[batchId]);
+      delete pendingClickTimers[batchId];
+      removeBatch(batchId);
       return;
     }
-    pendingClickTimers[name] = setTimeout(() => {
-      delete pendingClickTimers[name];
-      togglePauseGroup(name);
+    pendingClickTimers[batchId] = setTimeout(() => {
+      delete pendingClickTimers[batchId];
+      togglePauseBatch(batchId);
     }, 280);
   }
 
@@ -971,8 +1003,6 @@
         ? '✔ 完成起鍋'
         : (isPaused ? '⏸ 已暫停 · 點一下繼續' : '點一下暫停 · 點兩下取消');
 
-      const safeName = encodeURIComponent(g.name);
-
       card.innerHTML = `
         <div class="timer-fill" style="width: ${state.widthPct}%; background: ${state.fillBg};"></div>
         <div class="timer-top">
@@ -982,7 +1012,7 @@
           </div>
           <div class="timer-countdown">${hasDone ? '起鍋!' : formatTime(lead.remaining)}</div>
         </div>
-        <button class="btn-done" onclick="handleGroupBtnClick(decodeURIComponent('${safeName}'), ${hasDone})">
+        <button class="btn-done" onclick="handleBatchBtnClick(${g.batchId}, ${hasDone})">
           ${labelText}
         </button>
       `;
